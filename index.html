@@ -25,9 +25,12 @@
     <meta name="twitter:description" content="International Journal of Research in Technology (IJRT) - A peer-reviewed academic journal publishing research articles in technology and engineering." />
     <meta name="twitter:image" content="https://ijrt.in/logo.png" />
     
+    <!-- Content Security Policy - Allow Cashfree SDK and EmailJS -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.cashfree.com https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co https://api.cashfree.com https://sandbox.cashfree.com https://api.emailjs.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; frame-src https://sdk.cashfree.com https://payments.cashfree.com https://sandbox.cashfree.com;" />
+    
     <!-- PHASE 14: Security headers (fallback meta tags) -->
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
-    <meta http-equiv="X-Frame-Options" content="DENY" />
+    <meta http-equiv="X-Frame-Options" content="SAMEORIGIN" />
     <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin" />
     <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=(), interest-cohort=()" />
   </head>
