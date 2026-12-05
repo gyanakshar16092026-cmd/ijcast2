@@ -187,11 +187,10 @@ export class PaymentService {
         mode: 'production' // Use 'production' for live payments
       });
 
-      // Payment configuration for v3 SDK
+      // Payment configuration for v3 SDK - only these fields
       const checkoutOptions = {
         paymentSessionId: paymentData.paymentSessionId,
-        returnUrl: `${window.location.origin}/payment/success?order_id=${paymentData.orderId}`,
-        redirectTarget: '_self' // Redirect in same window
+        returnUrl: paymentData.returnUrl || `${window.location.origin}/payment/success?order_id=${paymentData.orderId}`
       };
 
       console.log('🚀 Initiating Cashfree payment with options:', checkoutOptions);

@@ -112,8 +112,15 @@ export const APCPaymentForm = () => {
         
         // Load Cashfree SDK and initiate payment
         if (response.data.paymentSessionId) {
+          // Prepare payment data with returnUrl
+          const paymentData = {
+            paymentSessionId: response.data.paymentSessionId,
+            orderId: response.data.orderId,
+            returnUrl: `${window.location.origin}/payment/success?order_id=${response.data.orderId}`
+          };
+          
           // Use SDK integration
-          await PaymentService.initiateCashfreePayment(response.data);
+          await PaymentService.initiateCashfreePayment(paymentData);
         } else {
           throw new Error('Payment session not created. Please try again.');
         }
