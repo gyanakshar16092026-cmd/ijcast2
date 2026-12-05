@@ -179,24 +179,14 @@ export class PaymentService {
   // Initiate Cashfree payment
   static async initiateCashfreePayment(paymentData) {
     try {
-      // Load Cashfree SDK
-      const Cashfree = await this.loadCashfreeSDK();
-
-      // Initialize Cashfree - v3 SDK
-      const cashfree = Cashfree({
-        mode: 'production'
-      });
-
       console.log('🚀 Initiating payment with session ID:', paymentData.paymentSessionId);
 
-      // Use the checkout method with paymentSessionId and redirect configuration
-      // The SDK handles the redirect automatically
-      const result = cashfree.checkout({
-        paymentSessionId: paymentData.paymentSessionId,
-        redirectTarget: "_self" // Force full page redirect instead of modal
-      });
+      // Direct window redirect approach - most reliable
+      const cashfreePaymentUrl = `https://payments.cashfree.com/order/#/${paymentData.paymentSessionId}`;
+      
+      console.log('� Redirecting to:', cashfreePaymentUrl);
+      window.location.href = cashfreePaymentUrl;
 
-      console.log('✅ Cashfree checkout initiated', result);
       return { success: true };
       
     } catch (error) {
