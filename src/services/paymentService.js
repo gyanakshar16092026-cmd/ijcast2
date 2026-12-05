@@ -200,6 +200,19 @@ export class PaymentService {
       const result = await cashfree.checkout(checkoutOptions);
       
       console.log('✅ Cashfree payment result:', result);
+      
+      // If result indicates redirect, the SDK will handle it automatically
+      // If error exists in result, throw it
+      if (result && result.error) {
+        console.error('❌ Cashfree error:', result.error);
+        throw new Error(result.error.message || result.error.code || 'Payment gateway error');
+      }
+      
+      // If redirect is true, payment page should open/redirect automatically
+      if (result && result.redirect) {
+        console.log('✅ Payment gateway opening/redirecting...');
+      }
+      
       return result;
       
     } catch (error) {
