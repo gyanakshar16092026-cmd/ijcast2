@@ -189,13 +189,14 @@ export class PaymentService {
 
       console.log('🚀 Initiating payment with session ID:', paymentData.paymentSessionId);
 
-      // Use the checkout method with ONLY paymentSessionId
+      // Use the checkout method with paymentSessionId and redirect configuration
       // The SDK handles the redirect automatically
-      cashfree.checkout({
-        paymentSessionId: paymentData.paymentSessionId
+      const result = cashfree.checkout({
+        paymentSessionId: paymentData.paymentSessionId,
+        redirectTarget: "_self" // Force full page redirect instead of modal
       });
 
-      console.log('✅ Cashfree checkout initiated');
+      console.log('✅ Cashfree checkout initiated', result);
       return { success: true };
       
     } catch (error) {
