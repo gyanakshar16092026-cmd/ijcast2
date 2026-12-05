@@ -179,40 +179,16 @@ export class PaymentService {
   // Initiate Cashfree payment
   static async initiateCashfreePayment(paymentData) {
     try {
-      // Load Cashfree SDK
-      const Cashfree = await this.loadCashfreeSDK();
-
-      // Initialize Cashfree with the correct v3 API
-      const cashfree = Cashfree({
-        mode: 'production' // Use 'production' for live payments
-      });
-
-      // Payment configuration for v3 SDK - only these fields
-      const checkoutOptions = {
-        paymentSessionId: paymentData.paymentSessionId,
-        returnUrl: paymentData.returnUrl || `${window.location.origin}/payment/success?order_id=${paymentData.orderId}`
-      };
-
-      console.log('🚀 Initiating Cashfree payment with options:', checkoutOptions);
-
-      // Initiate payment - v3 SDK uses checkout() directly
-      const result = await cashfree.checkout(checkoutOptions);
+      // For Cashfree v3 SDK, we can use direct redirect
+      // Build the redirect URL
+      const redirectUrl = `https://payments.cashfree.com/order/v3/redirect?order_id=${paymentData.orderId}&payment_session_id=${paymentData.paymentSessionId}`;
       
-      console.log('✅ Cashfree payment result:', result);
+      console.log('🚀 Redirecting to Cashfree payment page:', redirectUrl);
       
-      // If result indicates redirect, the SDK will handle it automatically
-      // If error exists in result, throw it
-      if (result && result.error) {
-        console.error('❌ Cashfree error:', result.error);
-        throw new Error(result.error.message || result.error.code || 'Payment gateway error');
-      }
+      // Direct redirect to Cashfree payment page
+      window.location.href = redirectUrl;
       
-      // If redirect is true, payment page should open/redirect automatically
-      if (result && result.redirect) {
-        console.log('✅ Payment gateway opening/redirecting...');
-      }
-      
-      return result;
+      return { redirect: true };
       
     } catch (error) {
       console.error('Payment initiation failed:', error);
