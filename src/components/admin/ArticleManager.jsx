@@ -15,7 +15,7 @@ export const ArticleManager = () => {
   const [dragActive, setDragActive] = useState(false);
   const [uploadFileName, setUploadFileName] = useState('');
 
-  const initialFormState = {
+  const getInitialFormState = () => ({
     title: '',
     issue_id: issues[0]?.id || '',
     authors: [
@@ -37,9 +37,9 @@ export const ArticleManager = () => {
     pdf_url: '',
     html_content: '',
     is_published: true
-  };
+  });
 
-  const [formData, setFormData] = useState(initialFormState);
+  const [formData, setFormData] = useState(getInitialFormState());
 
   const filteredArticles = articles
     .filter(a => !selectedIssueFilter || a.issue_id === selectedIssueFilter)
@@ -49,7 +49,7 @@ export const ArticleManager = () => {
     setEditingArticle('new');
     setUploadFileName('');
     setFormData({
-      ...initialFormState,
+      ...getInitialFormState(),
       issue_id: selectedIssueFilter || issues[0]?.id || ''
     });
   };
