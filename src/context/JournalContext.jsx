@@ -48,8 +48,9 @@ const normalizeArticles = (arts) =>
 export const JournalProvider = ({ children }) => {
   // State initialization with localStorage fallbacks
   const [settings, setSettings] = useState(() => getLocalStore(STORAGE_KEYS.SETTINGS, initialJournalSettings));
-  const [volumes, setVolumes] = useState(() => getLocalStore(STORAGE_KEYS.VOLUMES, []));
-  const [issues, setIssues] = useState(() => getLocalStore(STORAGE_KEYS.ISSUES, []));
+  // NEVER use localStorage for volumes/issues - always fetch fresh from database
+  const [volumes, setVolumes] = useState([]);
+  const [issues, setIssues] = useState([]);
   const [articles, setArticles] = useState(() => getLocalStore(STORAGE_KEYS.ARTICLES, []));
   const [editorialMembers, setEditorialMembers] = useState(() => getLocalStore(STORAGE_KEYS.EDITORIAL, []));
   const [researchAreas, setResearchAreas] = useState(() => getLocalStore(STORAGE_KEYS.RESEARCH_AREAS, initialResearchAreas));
@@ -75,9 +76,31 @@ export const JournalProvider = ({ children }) => {
 
   // Load from Supabase if configured
   useEffect(() => {
-    // Clear stale large localStorage keys that caused QuotaExceededError
-    ['IJRT_articles', 'IJRT_articles_v2', 'IJRT_volumes', 'IJRT_volumes_v2',
-     'IJRT_issues', 'IJRT_issues_v2', 'IJRT_editorial', 'IJRT_editorial_v2',
+    // FORCE CLEAR: Remove ALL old localStorage keys (including any new ones)
+    // Version bump: v4 - NEVER cache volumes/issues, always fetch from database
+    const CURRENT_VERSION = 'v4';
+    const versionKey = 'IJRT_data_version';
+    
+    if (localStorage.getItem(versionKey) !== CURRENT_VERSION) {
+      // Clear everything and set new version
+      console.log('🔥 Version mismatch detected - clearing ALL localStorage');
+      localStorage.clear();
+      localStorage.setItem(versionKey, CURRENT_VERSION);
+      console.log('✅ localStorage cleared - fresh start with version', CURRENT_VERSION);
+    }
+    
+    // ALWAYS clear volumes/issues from localStorage on every page load
+    // These should NEVER be cached - always fetch fresh from database
+    ['IJRT_volumes', 'IJRT_volumes_v2', 'IJRT_volumes_v3', 
+     'IJRT_issues', 'IJRT_issues_v2', 'IJRT_issues_v3'].forEach(key => {
+      try { 
+        localStorage.removeItem(key);
+        console.log('🗑️ Removed cached:', key);
+      } catch {}
+    });
+    
+    // Clear other stale large localStorage keys that caused QuotaExceededError
+    ['IJRT_articles', 'IJRT_articles_v2', 'IJRT_editorial', 'IJRT_editorial_v2',
      'IJRT_media', 'IJRT_media_v2', 'IJRT_theses', 'IJRT_theses_v2',
      'IJRT_page_content', 'IJRT_page_content_v2'].forEach(key => {
       try { localStorage.removeItem(key); } catch {}
@@ -113,16 +136,16 @@ export const JournalProvider = ({ children }) => {
           { data: confs }
         ] = await Promise.all([
           supabase.from('journal_settings').select('*').maybeSingle(),
-          supabase.from('volumes').select('*').order('year', { ascending: false }),
-          supabase.from('issues').select('*').order('sort_order', { ascending: true }),
-          supabase.from('articles').select('*').order('sort_order', { ascending: true }),
-          supabase.from('editorial_members').select('*').order('sort_order', { ascending: true }),
-          supabase.from('research_areas').select('*').order('sort_order', { ascending: true }),
-          supabase.from('page_content').select('*'),
-          supabase.from('media').select('*').order('uploaded_at', { ascending: false }),
-          supabase.from('theses').select('*').order('created_at', { ascending: false }),
-          supabase.from('announcements').select('*').order('created_at', { ascending: false }),
-          supabase.from('conferences').select('*').order('conference_date', { ascending: false })
+          supabase.from('volumes').select('*').order('year', { ascending: false }).limit(1000),
+          supabase.from('issues').select('*').order('sort_order', { ascending: true }).limit(2000),
+          supabase.from('articles').select('*').order('sort_order', { ascending: true }).limit(2000),
+          supabase.from('editorial_members').select('*').order('sort_order', { ascending: true }).limit(200),
+          supabase.from('research_areas').select('*').order('sort_order', { ascending: true }).limit(100),
+          supabase.from('page_content').select('*').limit(100),
+          supabase.from('media').select('*').order('uploaded_at', { ascending: false }).limit(500),
+          supabase.from('theses').select('*').order('created_at', { ascending: false }).limit(500),
+          supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(200),
+          supabase.from('conferences').select('*').order('conference_date', { ascending: false }).limit(200)
         ]);
 
         // Settings
@@ -152,12 +175,23 @@ export const JournalProvider = ({ children }) => {
         }
 
         // Volumes
-        if (vols && vols.length > 0) setVolumes(vols);
-        else { setVolumes(initialVolumes); supabase.from('volumes').insert(initialVolumes.map(({ id, ...r }) => r)); }
+        if (vols && vols.length > 0) {
+          console.log('✅ Loaded volumes from database:', vols.length, 'volumes');
+          setVolumes(vols);
+        } else { 
+          console.log('⚠️ No volumes in database - loading initial volumes');
+          setVolumes(initialVolumes); 
+          supabase.from('volumes').insert(initialVolumes.map(({ id, ...r }) => r)); 
+        }
 
         // Issues
-        if (iss && iss.length > 0) setIssues(iss);
-        else setIssues(initialIssues);
+        if (iss && iss.length > 0) {
+          console.log('✅ Loaded issues from database:', iss.length, 'issues');
+          setIssues(iss);
+        } else {
+          console.log('⚠️ No issues in database - loading initial issues');
+          setIssues(initialIssues);
+        }
 
         // Articles
         if (artsErr) {
@@ -266,48 +300,125 @@ export const JournalProvider = ({ children }) => {
   const saveVolume = async (volumeData, options = {}) => {
     const { autoGenerateIssues = true } = options;
     
+    console.log('💾 Saving volume:', volumeData);
+    
     if (isSupabaseConfigured && supabase) {
       const isNew = !volumeData.id || volumeData.id.startsWith('vol-');
+      
       if (isNew) {
+        // FIRST: Check if volume already exists (prevent duplicates)
+        const { data: existingVolume } = await supabase
+          .from('volumes')
+          .select('id, volume_number, year')
+          .eq('volume_number', volumeData.volume_number)
+          .eq('year', volumeData.year)
+          .maybeSingle();
+        
+        if (existingVolume) {
+          alert(`⚠️ Volume ${volumeData.volume_number} (${volumeData.year}) already exists!\n\nPlease use a different volume number or year.`);
+          throw new Error(`Volume ${volumeData.volume_number} (${volumeData.year}) already exists`);
+        }
+        
         const { id: _, ...rest } = volumeData;
         const payload = { ...rest, created_at: new Date().toISOString() };
+        console.log('📤 Inserting new volume to database:', payload);
+        
         const { data: inserted, error } = await supabase.from('volumes').insert(payload).select().single();
-        if (!error && inserted) { 
-          setVolumes(prev => [inserted, ...prev]); 
+        
+        if (error) {
+          console.error('❌ Volume insert error:', error);
+          alert(`❌ Failed to create volume: ${error.message}\n\nPlease try again or contact support if the problem persists.`);
+          throw new Error(`Volume creation failed: ${error.message}`);
+        }
+        
+        if (inserted) {
+          console.log('✅ Volume inserted:', inserted);
           
           // Auto-generate 6 bimonthly issues for the new volume
           if (autoGenerateIssues) {
-            const bimonthlyIssues = [
-              { number: 1, month_range: 'Jan–Feb', title: 'Number 1' },
-              { number: 2, month_range: 'Mar–Apr', title: 'Number 2' },
-              { number: 3, month_range: 'May–Jun', title: 'Number 3' },
-              { number: 4, month_range: 'Jul–Aug', title: 'Number 4' },
-              { number: 5, month_range: 'Sep–Oct', title: 'Number 5' },
-              { number: 6, month_range: 'Nov–Dec', title: 'Number 6' },
-            ];
+            // First, check if issues already exist for this volume
+            const { data: existingIssues } = await supabase
+              .from('issues')
+              .select('issue_number')
+              .eq('volume_id', inserted.id);
             
-            for (let i = 0; i < bimonthlyIssues.length; i++) {
-              const issueTemplate = bimonthlyIssues[i];
-              await saveIssue({
+            const existingIssueNumbers = existingIssues ? existingIssues.map(i => i.issue_number) : [];
+            
+            if (existingIssueNumbers.length > 0) {
+              console.log(`ℹ️ Volume already has ${existingIssueNumbers.length} issues, skipping auto-generation`);
+            } else {
+              const bimonthlyIssues = [
+                { number: 1, month_range: 'Jan–Feb', title: 'Number 1' },
+                { number: 2, month_range: 'Mar–Apr', title: 'Number 2' },
+                { number: 3, month_range: 'May–Jun', title: 'Number 3' },
+                { number: 4, month_range: 'Jul–Aug', title: 'Number 4' },
+                { number: 5, month_range: 'Sep–Oct', title: 'Number 5' },
+                { number: 6, month_range: 'Nov–Dec', title: 'Number 6' },
+              ];
+              
+              // Create all issues WITHOUT refetch (batch them)
+              const issuesPayload = bimonthlyIssues.map((issueTemplate, i) => ({
                 volume_id: inserted.id,
                 issue_number: issueTemplate.number,
                 month_range: issueTemplate.month_range,
                 year: inserted.year,
-                pub_date: '',
-                cover_url: '',
+                is_published: true,
                 editorial_note: `${issueTemplate.title} - ${issueTemplate.month_range} ${inserted.year}`,
-                sort_order: i + 1
-              });
+                sort_order: i + 1,
+                created_at: new Date().toISOString()
+              }));
+              
+              console.log('📤 Inserting 6 issues for volume:', inserted.volume_number);
+              
+              // Batch insert all 6 issues at once
+              const { error: issuesError } = await supabase.from('issues').insert(issuesPayload);
+              
+              if (issuesError) {
+                console.error('❌ Issues insert error:', issuesError);
+                alert(`⚠️ Volume created but failed to generate issues: ${issuesError.message}\n\nYou'll need to create issues manually in the Issues tab.`);
+                // Don't throw here - volume was created successfully, just issues failed
+              } else {
+                console.log('✅ 6 issues inserted successfully');
+              }
             }
           }
           
-          return;
+          // Single refetch after everything is done
+          console.log('🔄 Refetching volumes and issues from database...');
+          
+          const [{ data: freshVolumes }, { data: freshIssues }] = await Promise.all([
+            supabase.from('volumes').select('*').order('year', { ascending: false }),
+            supabase.from('issues').select('*').order('sort_order', { ascending: true })
+          ]);
+          
+          if (freshVolumes) {
+            console.log('✅ Refetched volumes:', freshVolumes.length);
+            setVolumes(freshVolumes);
+          }
+          if (freshIssues) {
+            console.log('✅ Refetched issues:', freshIssues.length);
+            setIssues(freshIssues);
+          }
+          
+          return inserted;
         }
       } else {
-        await supabase.from('volumes').update(volumeData).eq('id', volumeData.id);
-        setVolumes(prev => prev.map(v => v.id === volumeData.id ? { ...v, ...volumeData } : v)); return;
+        // Update existing volume
+        const { error } = await supabase.from('volumes').update(volumeData).eq('id', volumeData.id);
+        
+        if (error) {
+          console.error('❌ Volume update error:', error);
+          alert(`❌ Failed to update volume: ${error.message}`);
+          throw new Error(`Volume update failed: ${error.message}`);
+        }
+        
+        // Force refetch from database
+        const { data: freshVolumes } = await supabase.from('volumes').select('*').order('year', { ascending: false });
+        if (freshVolumes) setVolumes(freshVolumes);
+        return volumeData;
       }
     }
+    
     // Offline fallback
     if (volumeData.id && !volumeData.id.startsWith('vol-')) {
       setVolumes(prev => prev.map(v => v.id === volumeData.id ? { ...v, ...volumeData } : v));
@@ -344,9 +455,25 @@ export const JournalProvider = ({ children }) => {
   };
 
   const deleteVolume = async (id) => {
-    setVolumes(volumes.filter(v => v.id !== id));
     if (isSupabaseConfigured && supabase) {
-      await supabase.from('volumes').delete().eq('id', id);
+      const { error } = await supabase.from('volumes').delete().eq('id', id);
+      
+      if (error) {
+        console.error('❌ Volume delete error:', error);
+        alert(`❌ Failed to delete volume: ${error.message}`);
+        throw new Error(`Volume deletion failed: ${error.message}`);
+      }
+      
+      // Refetch to ensure UI is in sync
+      const [{ data: freshVolumes }, { data: freshIssues }] = await Promise.all([
+        supabase.from('volumes').select('*').order('year', { ascending: false }),
+        supabase.from('issues').select('*').order('sort_order', { ascending: true })
+      ]);
+      
+      if (freshVolumes) setVolumes(freshVolumes);
+      if (freshIssues) setIssues(freshIssues);
+    } else {
+      setVolumes(volumes.filter(v => v.id !== id));
     }
   };
 
@@ -356,12 +483,40 @@ export const JournalProvider = ({ children }) => {
       const isNew = !issueData.id || issueData.id.startsWith('iss-');
       if (isNew) {
         const { id: _, ...rest } = issueData;
-        const payload = { ...rest, sort_order: issues.length + 1, created_at: new Date().toISOString() };
+        // Don't override sort_order if it's already provided
+        const payload = { 
+          ...rest, 
+          sort_order: rest.sort_order || issues.length + 1,
+          created_at: new Date().toISOString() 
+        };
+        
         const { data: inserted, error } = await supabase.from('issues').insert(payload).select().single();
-        if (!error && inserted) { setIssues(prev => [...prev, inserted]); return; }
+        
+        if (error) {
+          console.error('❌ Issue insert error:', error);
+          alert(`❌ Failed to create issue: ${error.message}`);
+          throw new Error(`Issue creation failed: ${error.message}`);
+        }
+        
+        if (inserted) { 
+          // Force refetch from database to ensure UI updates
+          const { data: freshIssues } = await supabase.from('issues').select('*').order('sort_order', { ascending: true });
+          if (freshIssues) setIssues(freshIssues);
+          return inserted;
+        }
       } else {
-        await supabase.from('issues').update(issueData).eq('id', issueData.id);
-        setIssues(prev => prev.map(i => i.id === issueData.id ? { ...i, ...issueData } : i)); return;
+        const { error } = await supabase.from('issues').update(issueData).eq('id', issueData.id);
+        
+        if (error) {
+          console.error('❌ Issue update error:', error);
+          alert(`❌ Failed to update issue: ${error.message}`);
+          throw new Error(`Issue update failed: ${error.message}`);
+        }
+        
+        // Force refetch from database
+        const { data: freshIssues } = await supabase.from('issues').select('*').order('sort_order', { ascending: true });
+        if (freshIssues) setIssues(freshIssues);
+        return issueData;
       }
     }
     // Offline fallback
@@ -373,9 +528,20 @@ export const JournalProvider = ({ children }) => {
   };
 
   const deleteIssue = async (id) => {
-    setIssues(issues.filter(i => i.id !== id));
     if (isSupabaseConfigured && supabase) {
-      await supabase.from('issues').delete().eq('id', id);
+      const { error } = await supabase.from('issues').delete().eq('id', id);
+      
+      if (error) {
+        console.error('❌ Issue delete error:', error);
+        alert(`❌ Failed to delete issue: ${error.message}`);
+        throw new Error(`Issue deletion failed: ${error.message}`);
+      }
+      
+      // Refetch to ensure UI is in sync
+      const { data: freshIssues } = await supabase.from('issues').select('*').order('sort_order', { ascending: true });
+      if (freshIssues) setIssues(freshIssues);
+    } else {
+      setIssues(issues.filter(i => i.id !== id));
     }
   };
 

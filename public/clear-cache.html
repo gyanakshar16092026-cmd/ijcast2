@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Clear Cache - IJCAST</title>
+    <style>
+        body {
+            font-family: system-ui;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #0f172a;
+            color: white;
+        }
+        .box {
+            background: #1e293b;
+            padding: 30px;
+            border-radius: 12px;
+            text-align: center;
+        }
+        button {
+            background: #10b981;
+            color: white;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            cursor: pointer;
+            margin: 10px;
+        }
+        button:hover {
+            background: #059669;
+        }
+        .success {
+            background: #d1fae5;
+            color: #065f46;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h1>🔥 Clear IJCAST Cache</h1>
+        <p>Click the button below to clear all cached data and reload fresh from database.</p>
+        
+        <button onclick="clearEverything()">Clear Cache & Reload</button>
+        
+        <div id="success" class="success">
+            ✅ Cache cleared! Reloading...
+        </div>
+    </div>
+
+    <script>
+        function clearEverything() {
+            // Clear ALL localStorage
+            localStorage.clear();
+            
+            // Clear ALL sessionStorage
+            sessionStorage.clear();
+            
+            // Show success
+            document.getElementById('success').style.display = 'block';
+            
+            // Reload after 1 second
+            setTimeout(() => {
+                window.location.href = '/admin';
+            }, 1000);
+        }
+    </script>
+</body>
+</html>

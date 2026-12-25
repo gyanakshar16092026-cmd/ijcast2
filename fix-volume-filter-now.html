@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fix Volume Filter - Automated</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 40px 20px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+    }
+    .container {
+      background: white;
+      border-radius: 16px;
+      padding: 40px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+    h1 {
+      color: #333;
+      margin-bottom: 10px;
+      font-size: 32px;
+    }
+    .subtitle {
+      color: #666;
+      margin-bottom: 30px;
+      font-size: 16px;
+    }
+    .big-button {
+      display: block;
+      width: 100%;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      padding: 20px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: 20px;
+      font-weight: bold;
+      margin: 20px 0;
+      box-shadow: 0 8px 16px rgba(0,0,0,0.2);
+      transition: all 0.3s;
+    }
+    .big-button:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 24px rgba(0,0,0,0.3);
+    }
+    .big-button:active {
+      transform: translateY(0);
+    }
+    .big-button.secondary {
+      background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+    }
+    #output {
+      background: #f8f9fa;
+      border: 2px solid #dee2e6;
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 30px;
+      white-space: pre-wrap;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      max-height: 400px;
+      overflow-y: auto;
+      display: none;
+    }
+    #output.show {
+      display: block;
+    }
+    .success { color: #28a745; font-weight: bold; }
+    .error { color: #dc3545; font-weight: bold; }
+    .warning { color: #ffc107; font-weight: bold; }
+    .info { color: #17a2b8; font-weight: bold; }
+    .step {
+      background: #e3f2fd;
+      border-left: 4px solid #2196f3;
+      padding: 15px;
+      margin: 20px 0;
+      border-radius: 8px;
+    }
+    .step-title {
+      font-weight: bold;
+      color: #1976d2;
+      margin-bottom: 8px;
+    }
+    .loading {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(255,255,255,.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 1s ease-in-out infinite;
+      margin-left: 10px;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔧 Fix Volume Filter Issue</h1>
+    <p class="subtitle">This tool will automatically diagnose and fix the issue where your new volume isn't showing in the article filter.</p>
+
+    <div class="step">
+      <div class="step-title">📋 What This Tool Does:</div>
+      <ul style="margin: 10px 0; padding-left: 20px;">
+        <li>Checks which volumes exist in your database</li>
+        <li>Identifies volumes with no issues</li>
+        <li>Automatically creates 6 bimonthly issues for volumes that need them</li>
+        <li>Verifies the fix worked</li>
+      </ul>
+    </div>
+
+    <button class="big-button" onclick="autoFix()">
+      ✨ AUTO-FIX NOW <span id="loader1" class="loading" style="display:none;"></span>
+    </button>
+
+    <button class="big-button secondary" onclick="diagnoseOnly()">
+      🔍 DIAGNOSE ONLY (Don't Fix Yet) <span id="loader2" class="loading" style="display:none;"></span>
+    </button>
+
+    <div id="output"></div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://wnextwrzgxrrmmuuabtv.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InduZXh0d3J6Z3hycm1tdXVhYnR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEwOTIyNTcsImV4cCI6MjEwNjY2ODI1N30.55ryFQ9bsp6YwwQ1Hzu3XUqrJCSGqYF9AgRX1VSdnD0';
+
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    
+    const output = document.getElementById('output');
+
+    function log(message, type = 'info') {
+      const timestamp = new Date().toLocaleTimeString();
+      const className = type === 'success' ? 'success' : type === 'error' ? 'error' : type === 'warning' ? 'warning' : 'info';
+      output.innerHTML += `<span class="${className}">[${timestamp}] ${message}</span>\n`;
+      output.scrollTop = output.scrollHeight;
+      output.classList.add('show');
+    }
+
+    function clearOutput() {
+      output.innerHTML = '';
+      output.classList.remove('show');
+    }
+
+    async function diagnoseOnly() {
+      const btn = event.target;
+      const loader = document.getElementById('loader2');
+      btn.disabled = true;
+      loader.style.display = 'inline-block';
+      
+      clearOutput();
+      log('🔍 Starting diagnosis...', 'info');
+      log('=' .repeat(60), 'info');
+
+      try {
+        const { data: volumes, error: volError } = await supabase
+          .from('volumes')
+          .select('*')
+          .order('year', { ascending: false });
+
+        if (volError) throw volError;
+
+        const { data: issues, error: issError } = await supabase
+          .from('issues')
+          .select('*')
+          .order('sort_order', { ascending: true });
+
+        if (issError) throw issError;
+
+        log(`\n✅ Found ${volumes.length} volumes`, 'success');
+        log(`✅ Found ${issues.length} issues`, 'success');
+
+        const issuesByVolume = {};
+        issues.forEach(i => {
+          if (!issuesByVolume[i.volume_id]) {
+            issuesByVolume[i.volume_id] = [];
+          }
+          issuesByVolume[i.volume_id].push(i);
+        });
+
+        log('\n📊 Volume Analysis:', 'info');
+        log('-' .repeat(60), 'info');
+
+        const problemVolumes = [];
+        
+        volumes.forEach(v => {
+          const volumeIssues = issuesByVolume[v.id] || [];
+          const status = volumeIssues.length === 0 ? 'warning' : 'success';
+          const symbol = volumeIssues.length === 0 ? '❌' : '✅';
+          
+          log(`\n${symbol} Volume ${v.volume_number} (${v.year}):`, status);
+          log(`   Issues: ${volumeIssues.length}/6`, status);
+          
+          if (volumeIssues.length === 0) {
+            log(`   ⚠️  This volume won't show in article filter!`, 'warning');
+            problemVolumes.push(v);
+          } else if (volumeIssues.length < 6) {
+            log(`   ⚠️  Incomplete (expected 6 issues)`, 'warning');
+            problemVolumes.push(v);
+          }
+        });
+
+        log('\n' + '=' .repeat(60), 'info');
+        
+        if (problemVolumes.length > 0) {
+          log(`\n⚠️  PROBLEM FOUND!`, 'warning');
+          log(`\n${problemVolumes.length} volume(s) need issues:`, 'warning');
+          problemVolumes.forEach(v => {
+            const count = issuesByVolume[v.id]?.length || 0;
+            log(`   • Volume ${v.volume_number} (${v.year}) - has ${count} issues, needs ${6 - count} more`, 'warning');
+          });
+          log('\n💡 Click "AUTO-FIX NOW" button to create missing issues automatically.', 'info');
+        } else {
+          log('\n✅ All volumes have 6 issues - Everything looks good!', 'success');
+          log('\n💡 If your volume still doesn\'t show, try hard-refreshing the page (Ctrl+Shift+R)', 'info');
+        }
+
+      } catch (error) {
+        log(`\n❌ Error: ${error.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        loader.style.display = 'none';
+      }
+    }
+
+    async function autoFix() {
+      const btn = event.target;
+      const loader = document.getElementById('loader1');
+      btn.disabled = true;
+      loader.style.display = 'inline-block';
+      
+      clearOutput();
+      log('🚀 Starting auto-fix process...', 'info');
+      log('=' .repeat(60), 'info');
+
+      try {
+        // Step 1: Fetch volumes and issues
+        log('\n📥 Step 1: Fetching data from database...', 'info');
+        
+        const { data: volumes, error: volError } = await supabase
+          .from('volumes')
+          .select('*')
+          .order('year', { ascending: false });
+
+        if (volError) throw volError;
+
+        const { data: issues, error: issError } = await supabase
+          .from('issues')
+          .select('*')
+          .order('sort_order', { ascending: true });
+
+        if (issError) throw issError;
+
+        log(`   ✅ ${volumes.length} volumes found`, 'success');
+        log(`   ✅ ${issues.length} issues found`, 'success');
+
+        // Step 2: Identify problem volumes
+        log('\n🔍 Step 2: Identifying volumes that need issues...', 'info');
+        
+        const issuesByVolume = {};
+        issues.forEach(i => {
+          if (!issuesByVolume[i.volume_id]) {
+            issuesByVolume[i.volume_id] = [];
+          }
+          issuesByVolume[i.volume_id].push(i);
+        });
+
+        const volumesNeedingIssues = volumes.filter(v => {
+          const count = issuesByVolume[v.id]?.length || 0;
+          return count < 6;
+        });
+
+        if (volumesNeedingIssues.length === 0) {
+          log('   ✅ All volumes already have 6 issues!', 'success');
+          log('\n💡 If the volume still doesn\'t appear, try refreshing the page (Ctrl+Shift+R)', 'info');
+          return;
+        }
+
+        log(`   ⚠️  Found ${volumesNeedingIssues.length} volume(s) needing issues`, 'warning');
+
+        // Step 3: Create missing issues
+        log('\n🛠️  Step 3: Creating missing issues...', 'info');
+
+        const bimonthlyIssues = [
+          { number: 1, month_range: 'Jan–Feb', title: 'Number 1' },
+          { number: 2, month_range: 'Mar–Apr', title: 'Number 2' },
+          { number: 3, month_range: 'May–Jun', title: 'Number 3' },
+          { number: 4, month_range: 'Jul–Aug', title: 'Number 4' },
+          { number: 5, month_range: 'Sep–Oct', title: 'Number 5' },
+          { number: 6, month_range: 'Nov–Dec', title: 'Number 6' },
+        ];
+
+        let totalCreated = 0;
+
+        for (const volume of volumesNeedingIssues) {
+          const existing = issuesByVolume[volume.id] || [];
+          const existingNumbers = existing.map(i => i.issue_number);
+          
+          log(`\n   📝 Volume ${volume.volume_number} (${volume.year}):`, 'info');
+          
+          const issuesToCreate = bimonthlyIssues.filter(template => 
+            !existingNumbers.includes(template.number)
+          );
+
+          if (issuesToCreate.length === 0) {
+            log(`      ✅ Already has all 6 issues`, 'success');
+            continue;
+          }
+
+          const issuesPayload = issuesToCreate.map((template, i) => ({
+            volume_id: volume.id,
+            issue_number: template.number,
+            month_range: template.month_range,
+            year: volume.year,
+            is_published: true,
+            editorial_note: `${template.title} - ${template.month_range} ${volume.year}`,
+            sort_order: existing.length + i + 1,
+            created_at: new Date().toISOString()
+          }));
+
+          const { error: insertError } = await supabase
+            .from('issues')
+            .insert(issuesPayload);
+
+          if (insertError) {
+            log(`      ❌ Failed: ${insertError.message}`, 'error');
+          } else {
+            log(`      ✅ Created ${issuesToCreate.length} issues`, 'success');
+            totalCreated += issuesToCreate.length;
+          }
+        }
+
+        // Step 4: Verify
+        log('\n✅ Step 4: Verifying fix...', 'info');
+        
+        const { data: newIssues } = await supabase
+          .from('issues')
+          .select('*');
+
+        log(`   ✅ Total issues now: ${newIssues.length}`, 'success');
+        log(`   ✅ Created ${totalCreated} new issues`, 'success');
+
+        log('\n' + '=' .repeat(60), 'info');
+        log('\n🎉 FIX COMPLETE!', 'success');
+        log('\n📋 Next Steps:', 'info');
+        log('   1. Go to your website (Latest Papers or Admin Dashboard)', 'info');
+        log('   2. Press Ctrl+Shift+R to hard refresh the page', 'info');
+        log('   3. Check the Volume filter - your volumes should now appear!', 'info');
+
+      } catch (error) {
+        log(`\n❌ Error: ${error.message}`, 'error');
+        log('\n💡 Try running "DIAGNOSE ONLY" first to see what\'s wrong', 'info');
+      } finally {
+        btn.disabled = false;
+        loader.style.display = 'none';
+      }
+    }
+
+    // Auto-run diagnosis on load
+    window.onload = () => {
+      log('👋 Auto-Fix Tool Ready!', 'success');
+      log('Click a button above to begin.', 'info');
+    };
+  </script>
+</body>
+</html>

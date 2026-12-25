@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Volume/Issue Diagnostic Tool</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+    }
+    .container {
+      background: white;
+      border-radius: 12px;
+      padding: 30px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+    h1 {
+      color: #333;
+      border-bottom: 3px solid #667eea;
+      padding-bottom: 10px;
+      margin-bottom: 20px;
+    }
+    h2 {
+      color: #555;
+      margin-top: 30px;
+      border-left: 4px solid #667eea;
+      padding-left: 10px;
+    }
+    button {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: bold;
+      margin: 10px 10px 10px 0;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+    }
+    button:active {
+      transform: translateY(0);
+    }
+    #output {
+      background: #f8f9fa;
+      border: 1px solid #dee2e6;
+      border-radius: 8px;
+      padding: 20px;
+      margin-top: 20px;
+      white-space: pre-wrap;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      max-height: 600px;
+      overflow-y: auto;
+    }
+    .success { color: #28a745; font-weight: bold; }
+    .error { color: #dc3545; font-weight: bold; }
+    .warning { color: #ffc107; font-weight: bold; }
+    .info { color: #17a2b8; font-weight: bold; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 20px 0;
+      background: white;
+    }
+    th, td {
+      border: 1px solid #dee2e6;
+      padding: 12px;
+      text-align: left;
+    }
+    th {
+      background: #667eea;
+      color: white;
+      font-weight: bold;
+    }
+    tr:nth-child(even) {
+      background: #f8f9fa;
+    }
+    .section {
+      background: #fff;
+      border-radius: 8px;
+      padding: 20px;
+      margin: 20px 0;
+      border: 1px solid #dee2e6;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: bold;
+      margin-right: 8px;
+    }
+    .badge-success { background: #28a745; color: white; }
+    .badge-warning { background: #ffc107; color: #333; }
+    .badge-danger { background: #dc3545; color: white; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔍 Volume/Issue Diagnostic Tool</h1>
+    <p>This tool checks your Supabase database to diagnose why new volumes aren't showing in the article dropdown.</p>
+    
+    <div>
+      <button onclick="checkDatabase()">🔄 Check Database State</button>
+      <button onclick="checkConsistency()">✅ Check Data Consistency</button>
+      <button onclick="showIssueMapping()">🗺️ Volume-Issue Mapping</button>
+      <button onclick="clearOutput()">🗑️ Clear Output</button>
+    </div>
+
+    <div id="output"></div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://wnextwrzgxrrmmuuabtv.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InduZXh0d3J6Z3hycm1tdXVhYnR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEwOTIyNTcsImV4cCI6MjEwNjY2ODI1N30.55ryFQ9bsp6YwwQ1Hzu3XUqrJCSGqYF9AgRX1VSdnD0';
+
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    function log(message, type = 'info') {
+      const output = document.getElementById('output');
+      const timestamp = new Date().toLocaleTimeString();
+      const className = type === 'success' ? 'success' : type === 'error' ? 'error' : type === 'warning' ? 'warning' : 'info';
+      output.innerHTML += `<span class="${className}">[${timestamp}] ${message}</span>\n`;
+      output.scrollTop = output.scrollHeight;
+    }
+
+    function clearOutput() {
+      document.getElementById('output').innerHTML = '';
+    }
+
+    async function checkDatabase() {
+      clearOutput();
+      log('🔍 Starting database diagnostic check...', 'info');
+      log('=' .repeat(80), 'info');
+
+      try {
+        // Fetch volumes
+        const { data: volumes, error: volError } = await supabase
+          .from('volumes')
+          .select('*')
+          .order('year', { ascending: false });
+
+        if (volError) {
+          log(`❌ Error fetching volumes: ${volError.message}`, 'error');
+          return;
+        }
+
+        log(`\n✅ Found ${volumes.length} volumes in database`, 'success');
+        log('\n📚 VOLUMES:', 'info');
+        volumes.forEach(v => {
+          log(`  • ID: ${v.id}`, 'info');
+          log(`    Volume ${v.volume_number} | Year: ${v.year}`, 'info');
+          log(`    Created: ${new Date(v.created_at).toLocaleString()}`, 'info');
+          log('', 'info');
+        });
+
+        // Fetch issues
+        const { data: issues, error: issError } = await supabase
+          .from('issues')
+          .select('*')
+          .order('sort_order', { ascending: true });
+
+        if (issError) {
+          log(`❌ Error fetching issues: ${issError.message}`, 'error');
+          return;
+        }
+
+        log(`\n✅ Found ${issues.length} issues in database`, 'success');
+        log('\n📖 ISSUES:', 'info');
+        
+        // Group issues by volume
+        const issuesByVolume = {};
+        issues.forEach(i => {
+          if (!issuesByVolume[i.volume_id]) {
+            issuesByVolume[i.volume_id] = [];
+          }
+          issuesByVolume[i.volume_id].push(i);
+        });
+
+        volumes.forEach(v => {
+          const volumeIssues = issuesByVolume[v.id] || [];
+          log(`\n  Volume ${v.volume_number} (${v.year}):`, 'info');
+          if (volumeIssues.length === 0) {
+            log(`    ⚠️  NO ISSUES FOUND - This volume won't appear in article dropdown!`, 'warning');
+          } else {
+            log(`    ✅ ${volumeIssues.length} issues`, 'success');
+            volumeIssues.forEach(issue => {
+              log(`       - Issue ${issue.issue_number}: ${issue.month_range} (ID: ${issue.id})`, 'info');
+            });
+          }
+        });
+
+        // Check for orphaned issues
+        log('\n\n🔍 Checking for orphaned issues...', 'info');
+        const volumeIds = volumes.map(v => v.id);
+        const orphanedIssues = issues.filter(i => !volumeIds.includes(i.volume_id));
+        
+        if (orphanedIssues.length > 0) {
+          log(`⚠️  Found ${orphanedIssues.length} orphaned issues (referencing non-existent volumes):`, 'warning');
+          orphanedIssues.forEach(i => {
+            log(`   - Issue ${i.issue_number} references volume_id: ${i.volume_id}`, 'warning');
+          });
+        } else {
+          log('✅ No orphaned issues found', 'success');
+        }
+
+        // Summary
+        log('\n\n' + '='.repeat(80), 'info');
+        log('📊 SUMMARY:', 'info');
+        log(`   Total Volumes: ${volumes.length}`, 'info');
+        log(`   Total Issues: ${issues.length}`, 'info');
+        log(`   Volumes with 0 issues: ${volumes.filter(v => !issuesByVolume[v.id] || issuesByVolume[v.id].length === 0).length}`, volumes.some(v => !issuesByVolume[v.id] || issuesByVolume[v.id].length === 0) ? 'warning' : 'success');
+        log(`   Orphaned issues: ${orphanedIssues.length}`, orphanedIssues.length > 0 ? 'warning' : 'success');
+
+        const problemVolumes = volumes.filter(v => !issuesByVolume[v.id] || issuesByVolume[v.id].length === 0);
+        if (problemVolumes.length > 0) {
+          log('\n⚠️  PROBLEM DETECTED:', 'warning');
+          log('   The following volumes have NO issues and will NOT appear in article dropdown:', 'warning');
+          problemVolumes.forEach(v => {
+            log(`   • Volume ${v.volume_number} (${v.year}) - ID: ${v.id}`, 'warning');
+          });
+          log('\n💡 SOLUTION:', 'info');
+          log('   You need to create issues for these volumes. Run the create-all-volume-issues.sql script.', 'info');
+        } else {
+          log('\n✅ All volumes have issues - everything looks good!', 'success');
+        }
+
+      } catch (error) {
+        log(`❌ Unexpected error: ${error.message}`, 'error');
+        console.error(error);
+      }
+    }
+
+    async function checkConsistency() {
+      clearOutput();
+      log('🔍 Checking data consistency...', 'info');
+      log('=' .repeat(80), 'info');
+
+      try {
+        const { data: volumes } = await supabase.from('volumes').select('*');
+        const { data: issues } = await supabase.from('issues').select('*');
+        const { data: articles } = await supabase.from('articles').select('*');
+
+        log(`\n📊 Database Counts:`, 'info');
+        log(`   Volumes: ${volumes.length}`, 'info');
+        log(`   Issues: ${issues.length}`, 'info');
+        log(`   Articles: ${articles.length}`, 'info');
+
+        // Check issue references
+        log('\n\n🔍 Checking article → issue references...', 'info');
+        const issueIds = issues.map(i => i.id);
+        const articlesWithInvalidIssue = articles.filter(a => a.issue_id && !issueIds.includes(a.issue_id));
+        
+        if (articlesWithInvalidIssue.length > 0) {
+          log(`⚠️  Found ${articlesWithInvalidIssue.length} articles with invalid issue references:`, 'warning');
+          articlesWithInvalidIssue.forEach(a => {
+            log(`   - "${a.title}" references issue_id: ${a.issue_id}`, 'warning');
+          });
+        } else {
+          log('✅ All articles reference valid issues', 'success');
+        }
+
+        // Check volume references
+        log('\n\n🔍 Checking issue → volume references...', 'info');
+        const volumeIds = volumes.map(v => v.id);
+        const issuesWithInvalidVolume = issues.filter(i => !volumeIds.includes(i.volume_id));
+        
+        if (issuesWithInvalidVolume.length > 0) {
+          log(`⚠️  Found ${issuesWithInvalidVolume.length} issues with invalid volume references:`, 'warning');
+          issuesWithInvalidVolume.forEach(i => {
+            log(`   - Issue ${i.issue_number} references volume_id: ${i.volume_id}`, 'warning');
+          });
+        } else {
+          log('✅ All issues reference valid volumes', 'success');
+        }
+
+      } catch (error) {
+        log(`❌ Error: ${error.message}`, 'error');
+      }
+    }
+
+    async function showIssueMapping() {
+      clearOutput();
+      log('🗺️  Volume → Issue Mapping', 'info');
+      log('=' .repeat(80), 'info');
+
+      try {
+        const { data: volumes } = await supabase
+          .from('volumes')
+          .select('*')
+          .order('year', { ascending: false });
+        
+        const { data: issues } = await supabase
+          .from('issues')
+          .select('*')
+          .order('sort_order', { ascending: true });
+
+        log('\n📊 This is what the Article Manager dropdown sees:\n', 'info');
+
+        for (const issue of issues) {
+          const volume = volumes.find(v => v.id === issue.volume_id);
+          if (volume) {
+            log(`✅ Volume ${volume.volume_number}, Issue ${issue.issue_number} (${issue.year})`, 'success');
+            log(`   issue_id: ${issue.id}`, 'info');
+            log(`   volume_id: ${issue.volume_id}`, 'info');
+            log('', 'info');
+          } else {
+            log(`⚠️  Issue ${issue.issue_number} - ORPHANED (volume not found)`, 'warning');
+            log(`   issue_id: ${issue.id}`, 'info');
+            log(`   volume_id: ${issue.volume_id} (MISSING)`, 'warning');
+            log('', 'info');
+          }
+        }
+
+        log('\n' + '='.repeat(80), 'info');
+        log(`Total dropdown options available: ${issues.length}`, 'info');
+
+      } catch (error) {
+        log(`❌ Error: ${error.message}`, 'error');
+      }
+    }
+
+    // Auto-run on load
+    window.onload = () => {
+      log('👋 Volume/Issue Diagnostic Tool loaded', 'success');
+      log('Click "Check Database State" to begin diagnosis', 'info');
+    };
+  </script>
+</body>
+</html>

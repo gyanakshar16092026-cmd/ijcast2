@@ -55,7 +55,7 @@ VITE_EMAILJS_SERVICE_ID=service_3t96x0h
 VITE_EMAILJS_SUBMISSION_TEMPLATE_ID=template_0qwvp8i
 VITE_EMAILJS_ACCEPTANCE_TEMPLATE_ID=template_wkpicqg
 ```
-
+VITE_SUPABASE_URL
 #### E. Click "Deploy"
 
 Wait 2-3 minutes for the build to complete.

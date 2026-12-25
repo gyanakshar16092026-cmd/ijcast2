@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Debug Dropdown - IJCAST</title>
+    <style>
+        body {
+            font-family: system-ui;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #0f172a;
+            color: white;
+        }
+        .box {
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+        }
+        button {
+            background: #10b981;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #059669;
+        }
+        pre {
+            background: #0f172a;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 12px;
+        }
+        .error {
+            color: #ef4444;
+        }
+        .success {
+            color: #10b981;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔍 Debug Article Dropdown Issue</h1>
+    
+    <div class="box">
+        <h3>Step 1: Check Supabase Database</h3>
+        <button onclick="checkDatabase()">Fetch Volumes & Issues from Database</button>
+        <pre id="dbResult"></pre>
+    </div>
+
+    <div class="box">
+        <h3>Step 2: Check localStorage</h3>
+        <button onclick="checkLocalStorage()">Check localStorage</button>
+        <button onclick="clearLS()">Clear localStorage</button>
+        <pre id="lsResult"></pre>
+    </div>
+
+    <div class="box">
+        <h3>Step 3: Check React Context</h3>
+        <p>Open your site, then open DevTools Console and type:</p>
+        <pre>// Check volumes in context
+console.log('Volumes:', volumes);
+console.log('Issues:', issues);</pre>
+    </div>
+
+    <script type="module">
+        import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+        const SUPABASE_URL = 'https://wnextwrzgxrrmmuuabtv.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InduZXh0d3J6Z3hycm1tdXVhYnR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEwOTIyNTcsImV4cCI6MjEwNjY2ODI1N30.55ryFQ9bsp6YwwQ1Hzu3XUqrJCSGqYF9AgRX1VSdnD0';
+
+        const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        window.checkDatabase = async function() {
+            const result = document.getElementById('dbResult');
+            result.innerHTML = 'Loading...';
+
+            try {
+                // Fetch volumes
+                const { data: volumes, error: volErr } = await supabase
+                    .from('volumes')
+                    .select('*')
+                    .order('year', { ascending: false });
+
+                // Fetch issues
+                const { data: issues, error: issErr } = await supabase
+                    .from('issues')
+                    .select('*')
+                    .order('sort_order', { ascending: true });
+
+                if (volErr || issErr) {
+                    result.innerHTML = `<span class="error">❌ Error:\n${JSON.stringify(volErr || issErr, null, 2)}</span>`;
+                    return;
+                }
+
+                result.innerHTML = `<span class="success">✅ Database Check:</span>\n\n`;
+                result.innerHTML += `📚 VOLUMES (${volumes.length} total):\n`;
+                volumes.forEach(v => {
+                    result.innerHTML += `  - Volume ${v.volume_number} (${v.year}) - ${v.status}\n`;
+                });
+
+                result.innerHTML += `\n📖 ISSUES (${issues.length} total):\n`;
+                issues.forEach(i => {
+                    const vol = volumes.find(v => v.id === i.volume_id);
+                    result.innerHTML += `  - Vol ${vol?.volume_number}, Issue ${i.issue_number} (${i.year}) - ${i.month_range}\n`;
+                });
+
+                result.innerHTML += `\n\n<span class="success">✅ This is what SHOULD appear in dropdown!</span>`;
+                
+            } catch (error) {
+                result.innerHTML = `<span class="error">❌ Error: ${error.message}</span>`;
+            }
+        };
+
+        window.checkLocalStorage = function() {
+            const result = document.getElementById('lsResult');
+            const allKeys = Object.keys(localStorage);
+            const ijrtKeys = allKeys.filter(k => k.includes('IJRT') || k.includes('ijrt'));
+
+            result.innerHTML = `📦 localStorage Keys (${ijrtKeys.length}):\n\n`;
+            
+            if (ijrtKeys.length === 0) {
+                result.innerHTML += '<span class="success">✅ No IJRT keys found (Good!)</span>';
+            } else {
+                ijrtKeys.forEach(key => {
+                    const value = localStorage.getItem(key);
+                    const preview = value.length > 100 ? value.substring(0, 100) + '...' : value;
+                    result.innerHTML += `${key}: ${preview}\n\n`;
+                });
+            }
+        };
+
+        window.clearLS = function() {
+            localStorage.clear();
+            document.getElementById('lsResult').innerHTML = '<span class="success">✅ Cleared! Refresh the page.</span>';
+        };
+    </script>
+</body>
+</html>

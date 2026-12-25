@@ -1,9 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useJournal } from '../../context/JournalContext';
 import { Plus, Edit, Trash2, ArrowUp, ArrowDown, Eye, EyeOff, MoveRight, FileText, Upload, GripVertical, CheckCircle2, Link as LinkIcon, FileCheck } from 'lucide-react';
 
 export const ArticleManager = () => {
   const { volumes, issues, articles, saveArticle, deleteArticle, toggleArticlePublish, moveArticle, reorderArticles, researchAreas, addMediaItem } = useJournal();
+
+  // Debug: Log when volumes/issues change
+  useEffect(() => {
+    console.log('📊 ArticleManager: volumes/issues updated', { 
+      volumeCount: volumes.length, 
+      issueCount: issues.length 
+    });
+  }, [volumes, issues]);
 
   const [editingArticle, setEditingArticle] = useState(null);
   const [movingArticleId, setMovingArticleId] = useState(null);
@@ -287,19 +295,29 @@ export const ArticleManager = () => {
 
         <div className="flex items-center space-x-3">
           <select
+            key={`issue-filter-${issues.length}`}
             value={selectedIssueFilter}
             onChange={e => setSelectedIssueFilter(e.target.value)}
             className="bg-slate-900 border border-slate-800 text-xs text-white rounded-xl px-3 py-2"
           >
             <option value="">Filter by Issue / Number</option>
-            {issues.map(i => {
-              const v = volumes.find(vol => vol.id === i.volume_id);
-              return (
-                <option key={i.id} value={i.id}>
-                  Volume {v?.volume_number || 1}, Issue {i.issue_number} ({i.year})
-                </option>
-              );
-            })}
+            {[...issues]
+              .sort((a, b) => {
+                const volA = volumes.find(v => v.id === a.volume_id);
+                const volB = volumes.find(v => v.id === b.volume_id);
+                // Sort by year DESC, then volume_number DESC, then issue_number DESC (newest first)
+                if (volA?.year !== volB?.year) return (volB?.year || 0) - (volA?.year || 0);
+                if (volA?.volume_number !== volB?.volume_number) return (volB?.volume_number || 0) - (volA?.volume_number || 0);
+                return (b.issue_number || 0) - (a.issue_number || 0);
+              })
+              .map(i => {
+                const v = volumes.find(vol => vol.id === i.volume_id);
+                return (
+                  <option key={i.id} value={i.id}>
+                    Volume {v?.volume_number || 1}, Issue {i.issue_number} ({i.year})
+                  </option>
+                );
+              })}
           </select>
 
           <button
